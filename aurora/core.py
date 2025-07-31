@@ -1284,7 +1284,7 @@ class aurora_sim:
 
         return self.res
 
-    def run_aurora_steady_analytic(self, D_z, V_z):
+    def run_aurora_steady_analytic(self, D_z, V_z, n_BC = False, nz_edge = []):
         """Evaluate the analytic steady state solution of the transport equation.
         Small differences in absolute densities from the full time-dependent, multi-reservoir Aurora solutions
         can be caused by recycling and divertor models, which are not included here.
@@ -1298,6 +1298,12 @@ class aurora_sim:
         V_z: array, shape of (space,nZ) or (space,)
             Convection coefficients, in units of :math:`cm/s`. This may be given as a function of space only or (space,nZ).
             No time dependence is allowed in this function. Here, nZ indicates the number of charge states.
+        n_BC: boolean. Default False
+            If True, solution uses an edge density rather than fall-off length boundary condition. Charge state densities given 
+            by nz_edge are placed at the last spatial point
+        nz_edge: array, shape of (nZ). Default empty
+            Densities of each charge state at the edge of the simulation domain, in units of cm^-3. If empty, then fall-off length
+            boundary condtion is used instead.
         """
         if self.ne.shape[0] > 1 or self.Te.shape[0] > 1:
             raise ValueError(
@@ -1305,7 +1311,6 @@ class aurora_sim:
             )
         if self.full_PWI_flag:
             raise Exception('It cannot be supported by PWI model!')
-            
             
         if len(self.superstages) > 0:
             raise Exception("Superstages are not yet suported by analytical solver")
@@ -1316,6 +1321,11 @@ class aurora_sim:
         if D_z.ndim > 2:
             raise ValueError(
                 "This method is designed to operate with time-independent transport coefficients"
+            )
+        
+        if n_BC and len(nz_edge) != self.Z_imp + 1:
+            raise ValueError(
+                "Edge densities not specified for each charge state"
             )
 
         if D_z.ndim == 2:
@@ -1373,13 +1383,30 @@ class aurora_sim:
         exp_diag /= exp_diag[..., [-1]]
 
         exp_Dr = 1 / (exp_diag * D_btw * r_btw)  # diagonal of the matrix
-        lam = self.decay_length_boundary
-        edge_factor = 1 / (1 / lam + v_btw[..., [-1]] / D_btw[..., [-1]])  # units of m
 
         # calculate spatial integrals
         del_r_up = np.tri(nr + 1, nr, -1) * (del_r * r_btw)
         del_r_down = np.tri(nr, nr + 1).T * del_r
 
+        # Set boundary condition
+        if n_BC:
+            nz_edge = np.array(nz_edge)
+            if metastables:
+                # nz_edge species first metastable state only
+                nz_edge_meta = np.zeros(n_state)
+                for z, m in meta_ind:
+                    if m == 1:
+                        nz_edge_meta += nz_edge[z]
+                nz_edge = nz_edge_meta
+
+            nz_0 = np.ones((n_state, nr))*exp_diag*nz_edge[..., :, None]   # Charge state densities at the edge
+            edge_factor = np.zeros(nr)
+
+        else:
+            nz_0 = np.zeros((n_state, nr))
+            lam = self.decay_length_boundary
+            edge_factor = 1 / (1 / lam + v_btw[..., [-1]] / D_btw[..., [-1]])  # units of m
+            
         def apply_integral(prof, i):
             # charge independent transport coefficients
             i = ... if D_btw.ndim == 1 else i - 1
@@ -1407,17 +1434,14 @@ class aurora_sim:
             Q_z = {i: apply_integral(q, i[0]) for i, q in zip(q_meta_ind, q_z)}
             X_z = {i: apply_integral(x, i[0]) for i, x in zip(x_meta_ind, x_z)}
 
-        # radial integral of the source used to calculate total impurity density profile
-        nz_0 = np.zeros((n_state, nr))
+        # radial integral of the neutral source
         nimp0 = between_grid(self.src_core[:, 0])
-
-        # metastable distributon of neutral influx is unknow
-        meta_source = (1, 1)
-        nz_0[meta_ind.index(meta_source)] = np.dot(S_z[meta_source + (1,)], nimp0)
-
+        meta_source = (1, 1)        # metastable distributon of neutral influx is unknown, put all into first metastable of z = 1
+        nz_0[meta_ind.index(meta_source)] += np.dot(S_z[meta_source + (1,)], nimp0)
+            
         source_mtx = np.zeros([n_state, n_state, nr, nr])
         for i, (z, m) in enumerate(meta_ind):
-            # paraell looses are on diagonal
+            # parallel looses are on diagonal
             source_mtx[i, i] -= P_z[z]
 
             if z < self.Z_imp:  # for non-fully stripped species
