@@ -1284,7 +1284,7 @@ class aurora_sim:
 
         return self.res
 
-    def run_aurora_steady_analytic(self, D_z, V_z, n_BC = False, nz_edge = []):
+    def run_aurora_steady_analytic(self, D_z, V_z):
         """Evaluate the analytic steady state solution of the transport equation.
         Small differences in absolute densities from the full time-dependent, multi-reservoir Aurora solutions
         can be caused by recycling and divertor models, which are not included here.
@@ -1298,12 +1298,6 @@ class aurora_sim:
         V_z: array, shape of (space,nZ) or (space,)
             Convection coefficients, in units of :math:`cm/s`. This may be given as a function of space only or (space,nZ).
             No time dependence is allowed in this function. Here, nZ indicates the number of charge states.
-        n_BC: boolean. Default False
-            If True, solution uses an edge density rather than fall-off length boundary condition. Charge state densities given 
-            by nz_edge are placed at the last spatial point
-        nz_edge: array, shape of (nZ). Default empty
-            Densities of each charge state at the edge of the simulation domain, in units of cm^-3. If empty, then fall-off length
-            boundary condtion is used instead.
         """
         if self.ne.shape[0] > 1 or self.Te.shape[0] > 1:
             raise ValueError(
@@ -1323,7 +1317,7 @@ class aurora_sim:
                 "This method is designed to operate with time-independent transport coefficients"
             )
         
-        if n_BC and len(nz_edge) != self.Z_imp + 1:
+        if self.nz_edge and len(self.nz_edge) != self.Z_imp + 1:
             raise ValueError(
                 "Edge densities not specified for each charge state"
             )
@@ -1389,8 +1383,8 @@ class aurora_sim:
         del_r_down = np.tri(nr, nr + 1).T * del_r
 
         # Set boundary condition
-        if n_BC:
-            nz_edge = np.array(nz_edge)
+        if self.nz_edge:
+            nz_edge = np.array(self.nz_edge)
             if metastables:
                 # nz_edge species first metastable state only
                 nz_edge_meta = np.zeros(n_state)

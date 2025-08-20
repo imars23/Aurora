@@ -102,6 +102,7 @@ def load_default_namelist():
         "recycling_flag": False, 
         "tau_div_SOL_ms": 50.0,  # ms
         "div_neut_screen": 0.0,
+        'nz_edge': [],        # Edge boundary condition for analytic steady state solver
         # --------------------
         # PLASMA-WALL INTERACTION
         "wall_recycling": 0.0,
