@@ -1317,7 +1317,7 @@ class aurora_sim:
                 "This method is designed to operate with time-independent transport coefficients"
             )
         
-        if self.nz_edge and len(self.nz_edge) != self.Z_imp + 1:
+        if self.n_BC and len(self.nz_edge) != self.Z_imp + 1:
             raise ValueError(
                 "Edge densities not specified for each charge state"
             )
@@ -1383,7 +1383,7 @@ class aurora_sim:
         del_r_down = np.tri(nr, nr + 1).T * del_r
 
         # Set boundary condition
-        if self.nz_edge:
+        if self.n_BC:
             nz_edge = np.array(self.nz_edge)
             if metastables:
                 # nz_edge species first metastable state only
